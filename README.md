@@ -1,5 +1,7 @@
 # SmartPay — Payroll, Attendance & Workforce Analytics Platform
 
+[![CI](https://github.com/Atharva-Bankar/SmartPay/actions/workflows/ci.yml/badge.svg)](https://github.com/Atharva-Bankar/SmartPay/actions/workflows/ci.yml)
+
 **SmartPay** is a full-stack HR, attendance, leave management, workforce analytics, and sample payroll platform built with **React 18**, **Vite**, **Tailwind CSS**, **Recharts**, **Node.js**, **Express**, **MongoDB**, **JWT**, and **PDFKit**.
 
 > **Important Disclaimer:** Tax (`5% / 10%`) and other deduction (`8%`) formulas in SmartPay are **sample calculations for demonstration only** and do **not** represent verified legal, tax, or statutory payroll compliance. The earlier AI assistant placeholder was intentionally excluded from active routes and navigation until a real integration is implemented.
