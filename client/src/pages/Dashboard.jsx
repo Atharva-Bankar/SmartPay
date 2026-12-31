@@ -14,6 +14,7 @@ const StatCard = ({ label, value, sub, tone = 'text-slate-900' }) => (
 
 const Dashboard = () => {
   const { user, hasRole } = useAuth();
+  const isAdmin = hasRole('admin');
   const isPrivileged = hasRole('admin', 'manager');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -31,7 +32,9 @@ const Dashboard = () => {
         if (isPrivileged) {
           const [attRes, payRes] = await Promise.all([
             api.get('/attendance/today'),
-            api.get('/payroll/summary', { params: { month: now.getMonth(), year: now.getFullYear() } }),
+            isAdmin
+              ? api.get('/payroll/summary', { params: { month: now.getMonth(), year: now.getFullYear() } })
+              : Promise.resolve({ data: null }),
           ]);
           if (active) {
             setTodayAtt(attRes.data);
@@ -57,7 +60,7 @@ const Dashboard = () => {
     };
     load();
     return () => { active = false; };
-  }, [isPrivileged]);
+  }, [isAdmin, isPrivileged]);
 
   if (loading) return <div className="text-sm text-slate-500 p-4">Loading dashboard...</div>;
   if (error) return <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{error}</div>;
@@ -91,8 +94,17 @@ const Dashboard = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard label="Active Employees" value={attSum.totalEmployees ?? 0} sub="Linked HR directory" />
           <StatCard label="Present / Late Today" value={(attSum.presentToday || 0) + (attSum.lateToday || 0)} sub={`${attSum.attendancePercentage || 0}% attendance`} tone="text-emerald-700" />
-          <StatCard label="Sample Net Payroll" value={formatINR(paySum.totalNetSalary)} sub={`${paySum.totalEmployees || 0} employee(s) this month`} tone="text-[#1e3a5f]" />
-          <StatCard label="Paid Payrolls" value={`${paySum.totalPaid || 0} / ${paySum.totalEmployees || 0}`} sub={`Deductions: ${formatINR(paySum.totalDeductions)}`} />
+          {isAdmin ? (
+            <>
+              <StatCard label="Sample Net Payroll" value={formatINR(paySum.totalNetSalary)} sub={`${paySum.totalEmployees || 0} employee(s) this month`} tone="text-[#1e3a5f]" />
+              <StatCard label="Paid Payrolls" value={`${paySum.totalPaid || 0} / ${paySum.totalEmployees || 0}`} sub={`Deductions: ${formatINR(paySum.totalDeductions)}`} />
+            </>
+          ) : (
+            <>
+              <StatCard label="On Leave Today" value={attSum.onLeaveToday || 0} sub="Approved leave entries" tone="text-[#1e3a5f]" />
+              <StatCard label="Avg Working Hours" value={`${attSum.avgWorkingHours || 0}h`} sub="Logged shifts today" />
+            </>
+          )}
         </div>
 
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
@@ -100,27 +112,29 @@ const Dashboard = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 card-surface p-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-4">Department Sample Payroll Breakdown</h3>
-            {deptData.length === 0 ? (
-              <div className="h-56 flex items-center justify-center text-sm text-slate-500">
-                No payroll records generated for this month yet.
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={deptData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e8ee" />
-                  <XAxis dataKey="department" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`} />
-                  <Tooltip formatter={(v) => formatINR(v)} />
-                  <Bar dataKey="Gross" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Net" fill="#1e3a5f" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+          {isAdmin && (
+            <div className="lg:col-span-2 card-surface p-5">
+              <h3 className="text-sm font-semibold text-slate-900 mb-4">Department Sample Payroll Breakdown</h3>
+              {deptData.length === 0 ? (
+                <div className="h-56 flex items-center justify-center text-sm text-slate-500">
+                  No payroll records generated for this month yet.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={deptData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4e8ee" />
+                    <XAxis dataKey="department" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`} />
+                    <Tooltip formatter={(v) => formatINR(v)} />
+                    <Bar dataKey="Gross" fill="#94a3b8" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Net" fill="#1e3a5f" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          )}
 
-          <div className="card-surface p-5 space-y-3">
+          <div className={`${isAdmin ? '' : 'lg:col-span-3'} card-surface p-5 space-y-3`}>
             <h3 className="text-sm font-semibold text-slate-900">Today&apos;s Attendance</h3>
             {(todayAtt?.attendance || []).length === 0 ? (
               <p className="text-sm text-slate-500">No check-ins recorded yet today.</p>

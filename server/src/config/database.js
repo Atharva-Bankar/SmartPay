@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const Attendance = require('../models/Attendance');
+const Payroll = require('../models/Payroll');
 
 const connectDB = async () => {
   if (!process.env.MONGO_URI) {
@@ -10,6 +12,7 @@ const connectDB = async () => {
   const conn = await mongoose.connect(process.env.MONGO_URI, {
     dbName: process.env.DB_NAME || 'smartpay',
   });
+  await Promise.all([Attendance.init(), Payroll.init()]);
   console.log(`MongoDB Connected: ${conn.connection.host}`);
   return conn;
 };

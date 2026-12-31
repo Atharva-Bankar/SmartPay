@@ -20,10 +20,13 @@ exports.getWorkforceAnalytics = async (req, res, next) => {
     const startDate = new Date(targetYear, targetMonth, 1);
     const endDate = new Date(targetYear, targetMonth + 1, 0, 23, 59, 59, 999);
 
+    const isAdmin = req.user.role === 'admin';
     const [employees, attendanceRecords, payrollRecords] = await Promise.all([
       Employee.find({ employmentStatus: 'active' }).populate('department', 'name'),
       Attendance.find({ date: { $gte: startDate, $lte: endDate } }).populate(employeePopulate),
-      Payroll.find({ month: targetMonth, year: targetYear }).populate(employeePopulate),
+      isAdmin
+        ? Payroll.find({ month: targetMonth, year: targetYear }).populate(employeePopulate)
+        : Promise.resolve([]),
     ]);
 
     const totalEmployees = employees.length;
@@ -89,7 +92,7 @@ exports.getWorkforceAnalytics = async (req, res, next) => {
     if (topLateEmployees.length > 0) {
       insights.push(`${topLateEmployees[0].name} recorded the most late check-ins (${topLateEmployees[0].count}).`);
     }
-    if (payrollRecords.length > 0) {
+    if (isAdmin && payrollRecords.length > 0) {
       insights.push(`Sample net payroll totals INR ${totalNet.toFixed(2)} across ${payrollRecords.length} employee(s).`);
     }
 
@@ -97,6 +100,7 @@ exports.getWorkforceAnalytics = async (req, res, next) => {
       month: targetMonth,
       year: targetYear,
       disclaimer: 'Payroll metrics reflect sample calculations only, not verified legal compliance.',
+      payrollRestricted: !isAdmin,
       analytics: {
         totalEmployees,
         attendance: {
@@ -112,13 +116,15 @@ exports.getWorkforceAnalytics = async (req, res, next) => {
         },
         lateTrends: topLateEmployees,
         departmentAttendance: deptAttendance,
-        payroll: {
-          totalGross,
-          totalNet,
-          averageSalary,
-          totalOvertime,
-        },
-        departmentPayroll,
+        payroll: isAdmin
+          ? {
+              totalGross,
+              totalNet,
+              averageSalary,
+              totalOvertime,
+            }
+          : null,
+        departmentPayroll: isAdmin ? departmentPayroll : {},
       },
       insights,
     });

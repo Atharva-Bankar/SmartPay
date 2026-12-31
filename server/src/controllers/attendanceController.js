@@ -43,13 +43,16 @@ exports.checkIn = async (req, res, next) => {
 
     const attendance = await Attendance.create({
       employee: employee._id,
-      date: now,
+      date: start,
       checkIn: now,
       lateMinutes,
       status: lateMinutes > 15 ? 'late' : 'present',
     });
     res.status(201).json(attendance);
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({ message: 'Already checked in today' });
+    }
     next(error);
   }
 };

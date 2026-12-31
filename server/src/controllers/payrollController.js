@@ -3,7 +3,6 @@ const Employee = require('../models/Employee');
 const Attendance = require('../models/Attendance');
 const LeaveRequest = require('../models/LeaveRequest');
 
-const isPrivileged = (role) => role === 'admin' || role === 'manager';
 const employeePopulate = {
   path: 'employee',
   select: 'fullName employeeId department designation',
@@ -11,6 +10,11 @@ const employeePopulate = {
 };
 
 const round2 = (n) => Math.round(n * 100) / 100;
+const toDayStart = (input) => {
+  const d = new Date(input);
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
 
 // Sample payroll calculation only — not verified legal/statutory payroll compliance.
 exports.generatePayroll = async (req, res, next) => {
@@ -35,6 +39,8 @@ exports.generatePayroll = async (req, res, next) => {
 
     const startDate = new Date(year, month, 1);
     const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
+    const endDayStart = new Date(year, month + 1, 0);
+    endDayStart.setHours(0, 0, 0, 0);
     const created = [];
 
     for (const employee of employees) {
@@ -73,10 +79,10 @@ exports.generatePayroll = async (req, res, next) => {
 
       let leaveDeduction = 0;
       approvedLeaves.forEach((leave) => {
-        const effStart = new Date(Math.max(new Date(leave.startDate), startDate));
-        const effEnd = new Date(Math.min(new Date(leave.endDate), endDate));
+        const effStart = Math.max(toDayStart(leave.startDate).getTime(), startDate.getTime());
+        const effEnd = Math.min(toDayStart(leave.endDate).getTime(), endDayStart.getTime());
         if (effStart <= effEnd) {
-          const days = Math.floor((effEnd - effStart) / 86400000) + 1;
+          const days = Math.round((effEnd - effStart) / 86400000) + 1;
           leaveDeduction += days * (grossSalary / 30);
         }
       });
@@ -84,25 +90,30 @@ exports.generatePayroll = async (req, res, next) => {
       const otherDeductions = round2(grossSalary * 0.08);
       const netSalary = round2(Math.max(0, grossSalary - taxDeduction - unpaidLeaveDeduction - otherDeductions));
 
-      const record = await Payroll.create({
-        employee: employee._id,
-        month,
-        year,
-        basicSalary,
-        hra,
-        transportAllowance,
-        otherAllowances,
-        overtime,
-        bonus,
-        taxDeduction,
-        otherDeductions,
-        unpaidLeaveDeduction,
-        grossSalary,
-        netSalary,
-        status: 'processed',
-        generatedBy: req.user._id,
-      });
-      created.push(record);
+      try {
+        const record = await Payroll.create({
+          employee: employee._id,
+          month,
+          year,
+          basicSalary,
+          hra,
+          transportAllowance,
+          otherAllowances,
+          overtime,
+          bonus,
+          taxDeduction,
+          otherDeductions,
+          unpaidLeaveDeduction,
+          grossSalary,
+          netSalary,
+          status: 'processed',
+          generatedBy: req.user._id,
+        });
+        created.push(record);
+      } catch (err) {
+        if (err?.code === 11000) continue;
+        throw err;
+      }
     }
 
     res.status(201).json({
@@ -118,7 +129,7 @@ exports.generatePayroll = async (req, res, next) => {
 exports.getPayroll = async (req, res, next) => {
   try {
     const query = {};
-    if (isPrivileged(req.user.role)) {
+    if (req.user.role === 'admin') {
       if (req.query.employeeId) {
         const emp = await Employee.findOne({ employeeId: req.query.employeeId });
         if (!emp) return res.json([]);
@@ -128,6 +139,7 @@ exports.getPayroll = async (req, res, next) => {
         query.employee = { $in: emps.map((e) => e._id) };
       }
     } else {
+      // Managers and employees may only view their own payroll records
       if (!req.user.employeeId) return res.json([]);
       query.employee = req.user.employeeId;
     }

@@ -42,9 +42,15 @@ const EmployeeProfile = () => {
         </div>
         <div className="card-surface p-5 space-y-1 text-sm">
           <div className="text-xs font-semibold uppercase text-slate-500 mb-2">Sample Salary Structure</div>
-          <div>Basic: {formatINR(employee.salary?.basic)}</div>
-          <div>HRA: {formatINR(employee.salary?.hra)}</div>
-          <div>Transport: {formatINR(employee.salary?.transport)}</div>
+          {employee.salary ? (
+            <>
+              <div>Basic: {formatINR(employee.salary.basic)}</div>
+              <div>HRA: {formatINR(employee.salary.hra)}</div>
+              <div>Transport: {formatINR(employee.salary.transport)}</div>
+            </>
+          ) : (
+            <div className="text-slate-500 text-xs">Restricted to administrators and the employee.</div>
+          )}
         </div>
         <div className="card-surface p-5 space-y-1 text-sm">
           <div className="text-xs font-semibold uppercase text-slate-500 mb-2">Employment</div>

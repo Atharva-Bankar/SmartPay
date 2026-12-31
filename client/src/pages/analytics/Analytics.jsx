@@ -26,7 +26,7 @@ const Analytics = () => {
   if (error) return <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{error}</div>;
 
   const att = data?.analytics?.attendance || {};
-  const pay = data?.analytics?.payroll || {};
+  const pay = data?.analytics?.payroll || null;
   const pieData = [
     { name: 'Present', value: att.present || 0 },
     { name: 'Late', value: att.late || 0 },
@@ -57,7 +57,7 @@ const Analytics = () => {
         <div className="card-surface p-5"><div className="text-xs uppercase text-slate-500">Active Employees</div><div className="text-2xl font-bold mt-1">{data?.analytics?.totalEmployees || 0}</div></div>
         <div className="card-surface p-5"><div className="text-xs uppercase text-slate-500">Attendance Rate</div><div className="text-2xl font-bold mt-1 text-emerald-700">{att.attendancePercentage || 0}%</div></div>
         <div className="card-surface p-5"><div className="text-xs uppercase text-slate-500">Avg Working Hours</div><div className="text-2xl font-bold mt-1">{att.avgWorkingHours || 0}h</div></div>
-        <div className="card-surface p-5"><div className="text-xs uppercase text-slate-500">Sample Avg Net</div><div className="text-2xl font-bold mt-1 text-[#1e3a5f]">{formatINR(pay.averageSalary)}</div></div>
+        <div className="card-surface p-5"><div className="text-xs uppercase text-slate-500">Sample Avg Net</div><div className="text-2xl font-bold mt-1 text-[#1e3a5f]">{pay ? formatINR(pay.averageSalary) : 'Restricted'}</div></div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -77,7 +77,11 @@ const Analytics = () => {
         </div>
         <div className="card-surface p-5">
           <h3 className="text-sm font-semibold text-slate-900 mb-4">Department Sample Payroll</h3>
-          {deptPayroll.length === 0 ? <div className="h-60 flex items-center justify-center text-sm text-slate-500">No payroll records this month.</div> : (
+          {!pay ? (
+            <div className="h-60 flex items-center justify-center text-sm text-slate-500 text-center px-4">
+              Department payroll metrics are restricted to administrators.
+            </div>
+          ) : deptPayroll.length === 0 ? <div className="h-60 flex items-center justify-center text-sm text-slate-500">No payroll records this month.</div> : (
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={deptPayroll}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4e8ee" />

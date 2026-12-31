@@ -80,7 +80,7 @@ const payrollSchema = new mongoose.Schema({
   }
 });
 
-// Index for faster queries
-payrollSchema.index({ employee: 1, month: 1, year: 1 });
+// Unique index to prevent duplicate payroll records for same employee/month/year
+payrollSchema.index({ employee: 1, month: 1, year: 1 }, { unique: true });
 
 module.exports = mongoose.model('Payroll', payrollSchema);

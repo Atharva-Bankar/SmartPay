@@ -9,6 +9,15 @@ const Payroll = require('../models/Payroll');
 const escapeRegex = (val) => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isPrivileged = (role) => role === 'admin' || role === 'manager';
 
+const sanitizeEmployeeForViewer = (employeeDoc, viewer) => {
+  const obj = typeof employeeDoc.toObject === 'function' ? employeeDoc.toObject() : { ...employeeDoc };
+  const isSelf = Boolean(viewer.employeeId && viewer.employeeId.equals(obj._id));
+  if (viewer.role !== 'admin' && !isSelf) {
+    delete obj.salary;
+  }
+  return obj;
+};
+
 exports.getEmployees = async (req, res, next) => {
   try {
     const query = {};
@@ -29,14 +38,12 @@ exports.getEmployees = async (req, res, next) => {
       query._id = req.user.employeeId;
     }
 
-    const selectFields = isPrivileged(req.user.role) ? '' : '';
     const employees = await Employee.find(query)
-      .select(selectFields)
       .populate('user', 'name email role isActive')
       .populate('department', 'name')
       .sort({ createdAt: -1 });
 
-    res.json(employees);
+    res.json(employees.map((emp) => sanitizeEmployeeForViewer(emp, req.user)));
   } catch (error) {
     next(error);
   }
@@ -52,7 +59,7 @@ exports.getEmployeeById = async (req, res, next) => {
     if (!isPrivileged(req.user.role) && !req.user.employeeId?.equals(employee._id)) {
       return res.status(403).json({ message: 'Not authorized to view this employee' });
     }
-    res.json(employee);
+    res.json(sanitizeEmployeeForViewer(employee, req.user));
   } catch (error) {
     next(error);
   }
@@ -88,7 +95,8 @@ exports.createEmployee = async (req, res, next) => {
     const employeeId = (typeof req.body.employeeId === 'string' && req.body.employeeId.trim())
       || `EMP-${new mongoose.Types.ObjectId().toString().slice(-6).toUpperCase()}`;
 
-    const salary = req.body.salary || {};
+    // Only admins may set salary fields on employee creation
+    const salary = req.user.role === 'admin' ? (req.body.salary || {}) : {};
     const employee = await Employee.create({
       employeeId,
       user: linkedUser._id,
@@ -113,7 +121,7 @@ exports.createEmployee = async (req, res, next) => {
     const populated = await Employee.findById(employee._id)
       .populate('user', 'name email role isActive')
       .populate('department', 'name');
-    res.status(201).json(populated);
+    res.status(201).json(sanitizeEmployeeForViewer(populated, req.user));
   } catch (error) {
     next(error);
   }
@@ -159,7 +167,7 @@ exports.updateEmployee = async (req, res, next) => {
     const populated = await Employee.findById(employee._id)
       .populate('user', 'name email role isActive')
       .populate('department', 'name');
-    res.json(populated);
+    res.json(sanitizeEmployeeForViewer(populated, req.user));
   } catch (error) {
     next(error);
   }
@@ -187,17 +195,26 @@ exports.getEmployeeProfile = async (req, res, next) => {
       .populate('department', 'name');
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
 
-    if (!isPrivileged(req.user.role) && !req.user.employeeId?.equals(employee._id)) {
+    const isSelf = Boolean(req.user.employeeId?.equals(employee._id));
+    if (!isPrivileged(req.user.role) && !isSelf) {
       return res.status(403).json({ message: 'Not authorized to view this profile' });
     }
 
+    const canSeePayroll = req.user.role === 'admin' || isSelf;
     const [recentAttendance, recentLeave, recentPayroll] = await Promise.all([
       Attendance.find({ employee: employee._id }).sort({ date: -1 }).limit(10),
       LeaveRequest.find({ employee: employee._id }).sort({ createdAt: -1 }).limit(5),
-      Payroll.find({ employee: employee._id }).sort({ year: -1, month: -1 }).limit(5),
+      canSeePayroll
+        ? Payroll.find({ employee: employee._id }).sort({ year: -1, month: -1 }).limit(5)
+        : Promise.resolve([]),
     ]);
 
-    res.json({ employee, recentAttendance, recentLeave, recentPayroll });
+    res.json({
+      employee: sanitizeEmployeeForViewer(employee, req.user),
+      recentAttendance,
+      recentLeave,
+      recentPayroll,
+    });
   } catch (error) {
     next(error);
   }

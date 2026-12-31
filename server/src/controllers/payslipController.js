@@ -3,7 +3,6 @@ const Payslip = require('../models/Payslip');
 const Payroll = require('../models/Payroll');
 const Employee = require('../models/Employee');
 
-const isPrivileged = (role) => role === 'admin' || role === 'manager';
 const payrollPopulate = {
   path: 'employee',
   select: 'fullName employeeId designation department',
@@ -94,13 +93,14 @@ exports.generatePayslip = async (req, res, next) => {
 exports.getPayslips = async (req, res, next) => {
   try {
     const query = {};
-    if (isPrivileged(req.user.role)) {
+    if (req.user.role === 'admin') {
       if (req.query.employeeId) {
         const emp = await Employee.findOne({ employeeId: req.query.employeeId });
         if (!emp) return res.json([]);
         query.employee = emp._id;
       }
     } else {
+      // Managers and employees may only list their own payslips
       if (!req.user.employeeId) return res.json([]);
       query.employee = req.user.employeeId;
     }
@@ -130,7 +130,7 @@ exports.downloadPayslip = async (req, res, next) => {
     if (!payroll) return res.status(404).json({ message: 'Payslip not found' });
 
     const ownerMatch = req.user.employeeId?.equals(payroll.employee?._id);
-    if (!isPrivileged(req.user.role) && !ownerMatch) {
+    if (req.user.role !== 'admin' && !ownerMatch) {
       return res.status(403).json({ message: 'Not authorized to download this payslip' });
     }
 
